@@ -1,9 +1,14 @@
-# hark-workspace
+# hark-stack
 
-Sanitized Stack source snapshot for external review / handover.
+Stack - a slim multi-account web client (Tauri + TypeScript/Rust).
 
-- Source: Stack (slim multi-account web client), snapshot from local `slim` branch.
-- Included: frontend (`src/`), Tauri/Rust backend (`src-tauri/`), browser extension, scripts, docs text, build configs.
-- Excluded: credentials, `.env*`, keystores, account data, cookies, tokens, internal addresses, binary packages, screenshots, logos/sounds, node_modules, build outputs.
-- Internal IPs / personal domains / test secret fixtures were replaced with example placeholders.
-- Binary assets are omitted, so this snapshot is for reading/review, not a turnkey release build.
+## Layout
+
+- src/ - frontend
+- src-tauri/ - Tauri / Rust backend
+- browser-extension/ - companion browser extension
+- scripts/ - build helper scripts
+
+## Notes
+
+Source snapshot for review. Binary assets are omitted, so it is not a turnkey release build.
