@@ -1,0 +1,453 @@
+/* 空间版激活时：旧壳隐藏（main.ts 仍是状态/弹窗引擎），
+   现有弹窗/通知浮在空间版之上；原生 WebView 几何按空间 .stage 实测。 */
+#stackspace-root {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+body.stackspace-active #app .stk-app > *:not(.stk-modal):not(.stk-notice-toast):not(.download-toast-stack) {
+  visibility: hidden !important;
+}
+body.stackspace-active #app .stk-modal { z-index: 200 !important; position: relative; }
+body.stackspace-active #app .stk-notice-toast,
+body.stackspace-active #app .download-toast-stack { z-index: 210 !important; }
+body.stackspace-active #app { background: transparent !important; }
+
+/* 窗口按钮：空间顶栏 win-capsule 胶囊组，适配层接真 window_control。 */
+
+/* 头像/图标图片不放大裁切：
+   平台官方图标是整张 app 图标，cover 铺满显放大 → contain 内缩一圈；
+   自定义头像（logo/字母图）contain 内缩；平台照片头像 cover 居中填满。 */
+#stackspace-root .rail-tile img.prov-ic,
+#stackspace-root .avatar img.prov-ic {
+  width: 100%; height: 100%; object-fit: contain; display: block;
+  padding: 11%; box-sizing: border-box; border-radius: inherit;
+}
+#stackspace-root .avatar img.avatar-photo {
+  width: 100%; height: 100%; object-fit: cover; object-position: center;
+  display: block; border-radius: inherit;
+}
+/* Muse 官方图标（白底蓝手写 m）铺满白 tile，不内缩不露蓝框 */
+#stackspace-root [data-filter="Muse"] .rail-tile,
+#stackspace-root [data-plus="Muse"] .avatar,
+#stackspace-root [data-new-prov="Muse"] .avatar,
+#stackspace-root [data-rail-row="Muse"] .rail-toggle-ic,
+#stackspace-root [data-plat-show="Muse"] .rail-toggle-ic {
+  background: #fff !important;
+}
+#stackspace-root [data-filter="Muse"] .rail-tile img.prov-ic,
+#stackspace-root [data-plus="Muse"] .avatar img.prov-ic,
+#stackspace-root [data-new-prov="Muse"] .avatar img.prov-ic,
+#stackspace-root [data-rail-row="Muse"] .rail-toggle-ic img.prov-ic,
+#stackspace-root [data-plat-show="Muse"] .rail-toggle-ic img.prov-ic {
+  padding: 0; object-fit: cover;
+}
+#stackspace-root .avatar img.avatar-custom {
+  width: 100%; height: 100%; object-fit: contain; display: block;
+  padding: 8%; box-sizing: border-box; border-radius: inherit;
+}
+
+/* 左栏面板（下载/待办/笔记/详情/日志占会话列表位）：空间样式已
+   处理填充/滚动；这里只补日志面板（适配层新增，空间无此面板）。 */
+#stackspace-root .left-panel #logs-panel {
+  width: auto; background: transparent; border: none; box-shadow: none;
+}
+#stackspace-root .left-panel #logs-panel .log-bar { padding: 12px 12px 10px; }
+#stackspace-root .left-panel #logs-panel .log-list {
+  flex: 1 1 auto; min-height: 0; max-height: none; margin: 0 12px;
+}
+#stackspace-root .left-panel #logs-panel .log-path { padding: 8px 14px 12px; }
+
+/* 真机账号舞台：假消息/假 composer 不出现（真 WebView 覆盖该区，
+   浮层让位条带也不露假舞台）；预览与群聊保留。 */
+#stackspace-root.real-account-stage .stage .chat-scroll,
+#stackspace-root.real-account-stage .stage .composer { visibility: hidden; }
+
+/* 自定义头像内缩时边框用白色，不露平台色 */
+#stackspace-root .avatar:has(> img.avatar-custom) { background: #fff !important; }
+
+/* 真机贴边全屏：空间展示框（stage-wrap 18px 留白 + window 圆角阴影）
+   只在 ≤820px 清零，桌面真机像套了一层壳 → 一律去掉，界面贴窗口边。 */
+#stackspace-root .stage-wrap { padding: 0 !important; }
+#stackspace-root .window {
+  border-radius: 0 !important; box-shadow: none !important;
+}
+
+/* 设置行布局强约束：带输入框的行标签左置固定宽、输入框自适应，
+   标签不被输入框挤成竖排；按钮/预设行落在输入框下方对齐。
+   说明文字在组内行保留、独立行已由脚注承载。 */
+#stackspace-root .set-modal .set-label { overflow-wrap: break-word; }
+#stackspace-root .set-modal .set-row:has(> input.f-input) {
+  flex-direction: row !important; flex-wrap: wrap; align-items: center !important;
+}
+#stackspace-root .set-modal .set-row:has(> input.f-input) > .set-main {
+  flex: 0 0 176px; min-width: 0;
+}
+#stackspace-root .set-modal .set-row:has(> input.f-input) > input.f-input {
+  flex: 1 1 220px; width: auto; min-width: 0;
+}
+#stackspace-root .set-modal .set-row:has(> input.f-input) > div:not(.set-main) {
+  flex: 1 1 100%; margin-left: 192px;
+}
+#stackspace-root .set-modal .set-row:has(> textarea) {
+  flex-direction: column !important; align-items: stretch;
+}
+#stackspace-root .set-modal .set-row:has(> textarea) > .set-main { flex: none; width: auto; }
+
+/* 会话行额度：条长 = 剩余百分比（余量越少线越短），行内显百分比；
+   颜色口径同抽屉：>45 绿 / 15–45 橙 / ≤15 红。 */
+#stackspace-root .row .quota-track { background: rgba(120,120,128,.20); }
+#stackspace-root .row .quota-fill { flex: none; min-width: 3px; }
+#stackspace-root .row .quota-text {
+  display: block; font-size: 11px; font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--c-green-text, #248a3d);
+}
+#stackspace-root .row .quota-text.mid { color: var(--c-amber-text, #b25e09); }
+#stackspace-root .row .quota-text.low { color: var(--c-red-text, #d70015); }
+
+/* 左栏平台显隐：空间 railHtml 按 SETTINGS.railPlatforms 过滤。 */
+
+/* 遗留待办/笔记悬浮窗（?float=notes 独立子窗口）：
+   空间版待办面板占满全窗，顶栏拖动 + 窗口按钮。 */
+body.stackspace-float #app { position: relative; height: 100%; }
+body.stackspace-float #app > *:not(#stackspace-root) { display: none !important; }
+#stackspace-root.float-mode { position: absolute; inset: 0; }
+#stackspace-root.float-mode .stage-wrap,
+#stackspace-root.float-mode .window,
+#stackspace-root.float-mode .app {
+  height: 100%; width: 100%;
+}
+#stackspace-root.float-mode .app {
+  display: flex; flex-direction: column;
+  background: var(--list-bg, #fbfbfd);
+}
+#stackspace-root .float-titlebar {
+  position: relative; z-index: 2;
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px 4px; user-select: none; -webkit-user-select: none;
+  cursor: grab;
+}
+#stackspace-root .float-titlebar:active { cursor: grabbing; }
+#stackspace-root .float-title { font-size: 14px; font-weight: 650; color: var(--text, #1d1d1f); }
+#stackspace-root .float-session {
+  font-size: 11.5px; color: var(--text-muted, #aeaeb2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%;
+}
+#stackspace-root .float-titlebar-spacer { flex: 1; }
+#stackspace-root.float-mode #todo-panel {
+  position: relative; z-index: 1; inset: auto; top: auto; right: auto; bottom: auto;
+  width: auto; flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  border: none; border-radius: 0; box-shadow: none;
+  background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  opacity: 1; transform: none; visibility: visible; pointer-events: auto;
+  animation: none;
+}
+#stackspace-root.float-mode #todo-panel .todo-list,
+#stackspace-root.float-mode #todo-panel .note-md {
+  flex: 1 1 auto; max-height: none; overflow-y: auto; min-height: 0;
+}
+#stackspace-root.float-mode #todo-panel .note-editor {
+  flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0;
+}
+#stackspace-root.float-mode #todo-panel .note-editor textarea { flex: 1 1 auto; height: auto; }
+/* 额度条见下方强约束段（轨道渐变画长）。 */
+
+/* 左栏未读角标完整显示最上层：不被 rail-nav 纵向滚动裁切/相邻按钮覆盖。
+   角标在按钮右上外侧（right:-8px），rail 内边距给足横向空间，
+   按钮 hover 位移时角标 z-index 压过相邻 tile。 */
+#stackspace-root .rail { overflow: visible; }
+#stackspace-root .rail-nav { overflow-x: visible; padding: 8px 10px 4px; margin: -8px -10px 0; }
+#stackspace-root .rail-btn { position: relative; overflow: visible; }
+#stackspace-root .rail-btn .badge {
+  z-index: 30; pointer-events: none;
+}
+#stackspace-root .rail-btn:hover { z-index: 20; }
+
+/* 头像状态点/未读角标最上层完整显示（绿=在线/页面已打开，
+   橙=限额，红=登录失效）：不被头像图片遮住。 */
+#stackspace-root .avatar { overflow: visible; }
+#stackspace-root .avatar img { position: relative; z-index: 0; }
+#stackspace-root .avatar .pip {
+  z-index: 30; top: -3px; right: -3px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.25);
+}
+#stackspace-root .avatar .badge { z-index: 30; }
+#stackspace-root .hdr-pip { position: relative; z-index: 5; flex: 0 0 auto; }
+
+/* 会话拖拽排序 */
+#stackspace-root .list-scroll .row { cursor: grab; }
+#stackspace-root .list-scroll.list-dragging { user-select: none; }
+#stackspace-root .list-scroll.list-dragging .row { transition: transform .18s cubic-bezier(.3,.9,.3,1); }
+#stackspace-root .list-scroll .row.row-dragging {
+  position: relative; z-index: 40; cursor: grabbing; transition: none;
+  background: var(--surface, #fff);
+  box-shadow: 0 10px 28px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.12);
+}
+
+/* 下载进度未知总量：不确定进度条滑动 */
+#stackspace-root .dl-fill.dl-indet { animation: dl-indet 1.1s ease-in-out infinite alternate; }
+@keyframes dl-indet { from { margin-left: 0; } to { margin-left: 60%; } }
+
+/* ---- 遗留悬浮窗（?float= 子窗口，后端命令保留不用）：
+   独立子窗口占满全窗，只有关闭按钮。主路径已走左栏面板。 ---- */
+#stackspace-root .float-close {
+  flex: 0 0 auto; width: 28px; height: 28px; border: none; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(120,120,128,.14); color: var(--text, #1d1d1f); cursor: pointer;
+}
+#stackspace-root .float-close:hover { background: rgba(255,59,48,.16); color: #d70015; }
+#stackspace-root .float-close svg {
+  width: 12px; height: 12px; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round;
+}
+#stackspace-root.float-mode #dl-panel,
+#stackspace-root.float-mode .drawer,
+#stackspace-root.float-mode .cmd-scrim {
+  position: relative; z-index: 1; inset: auto; top: auto; right: auto; bottom: auto; left: auto;
+  width: auto; height: auto; max-height: none; flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  border: none; border-radius: 0; box-shadow: none;
+  background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  opacity: 1 !important; transform: none !important; visibility: visible !important;
+  pointer-events: auto !important; animation: none !important;
+}
+#stackspace-root.float-mode #dl-panel .dl-list,
+#stackspace-root.float-mode .drawer .drawer-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+}
+#stackspace-root.float-mode .drawer-head { display: none !important; }
+#stackspace-root.float-mode .cmd-scrim { padding: 10px 12px 12px; }
+#stackspace-root.float-mode .cmd-box {
+  width: 100%; max-width: none; max-height: 100%; flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column; margin: 0;
+}
+#stackspace-root.float-mode .cmd-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* 待办小巧版：紧凑顶栏/分段/输入，默认窗 330×440（Rust 侧钳制旧大几何）。 */
+#stackspace-root.float-notes .float-titlebar { padding: 8px 10px 2px; }
+#stackspace-root.float-notes .float-title { font-size: 13px; }
+#stackspace-root.float-notes #todo-panel { padding: 6px 10px 10px; }
+#stackspace-root.float-notes #todo-panel .todo-head { padding: 2px 0 6px; }
+#stackspace-root.float-notes #todo-panel .seg { margin: 0 0 8px; }
+#stackspace-root.float-notes #todo-panel .todo-item { padding-top: 6px; padding-bottom: 6px; }
+#stackspace-root.float-notes #todo-panel .todo-add { margin-top: 8px; }
+
+/* 额度条强约束：长度严格 = 剩余百分比 × 轨道总长（29% 占 29%、100% 完整一条），
+   线色与百分比文字同色（>45 绿 / 15–45 橙 / ≤15 红）。
+   真机两度失败：fill 子元素百分比宽在 WebView2 flex 轨道里被压成小点；
+   轨道渐变色标用 var(--qp)/var(--qc) 在 WebView2 整条渐变被丢弃只剩灰轨。
+   改标记内联字面渐变（quotaTrackStyle 写死百分比+色值，无 var 参与）。 */
+#stackspace-root .quota-track {
+  display: block; overflow: hidden;
+  background: rgba(120, 120, 128, .20);
+}
+/* 账号详情/额度弹窗：轨道拉满整行（卡片内宽），不缩成会话行短线；
+   SVG 无宽度时默认只有 viewBox 的 100px，内联 width:100% 为主、此处兜底 */
+#stackspace-root .drawer .quota-track,
+#stackspace-root .modal .quota-track {
+  display: block; width: 100%; flex: none;
+}
+/* 抽屉/弹窗百分比文字与线同色 */
+#stackspace-root .quota-pct { color: var(--c-green-text, #248a3d); }
+#stackspace-root .quota-pct.mid { color: var(--c-amber-text, #b25e09); }
+#stackspace-root .quota-pct.low { color: var(--c-red-text, #d70015); }
+
+/* 设置页防竖排强约束（真机宽度）：标签永不一字一行，原生 file 控件永不露出。
+   堆叠行整行纵向；普通行可换行，标签区保底宽度，控件不超宽。 */
+#stackspace-root .hidden-file-input {
+  display: none !important; width: 0 !important; height: 0 !important;
+  opacity: 0 !important; pointer-events: none !important;
+}
+#stackspace-root .set-modal .set-row {
+  flex-wrap: wrap; min-width: 0;
+}
+#stackspace-root .set-modal .set-row > .set-main {
+  flex: 1 1 180px; min-width: min(180px, 100%);
+}
+#stackspace-root .set-modal .set-label,
+#stackspace-root .set-modal .set-desc {
+  white-space: normal; overflow-wrap: break-word; word-break: normal;
+}
+#stackspace-root .set-modal .set-row-stack {
+  flex-direction: column !important; align-items: stretch !important; gap: 9px;
+}
+#stackspace-root .set-modal .set-row-stack > .set-main {
+  flex: none !important; width: auto !important; min-width: 0 !important;
+}
+/* 设置页操作按钮组一律靠右（用户 2026-12-28：不要居中都靠右）。 */
+#stackspace-root .set-modal .set-action-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+  gap: 8px; margin: 0; min-width: 0; max-width: 100%;
+}
+/* 输入框行下方的按钮组不再套 192px 标签缩进，贴右缘对齐。 */
+#stackspace-root .set-modal .set-row:has(> input.f-input) > div.set-action-row {
+  margin-left: 0;
+}
+#stackspace-root .set-modal .set-row .btn,
+#stackspace-root .set-modal .set-row .chip,
+#stackspace-root .set-modal .set-row input,
+#stackspace-root .set-modal .set-row textarea,
+#stackspace-root .set-modal .set-row .f-input,
+#stackspace-root .set-modal .set-row .f-select {
+  max-width: 100%; min-width: 0;
+}
+@media (max-width: 760px) {
+  #stackspace-root .set-modal .set-row:has(> input.f-input) > .set-main {
+    flex: 1 1 100%;
+  }
+  #stackspace-root .set-modal .set-row:has(> input.f-input) > div:not(.set-main) {
+    margin-left: 0;
+  }
+}
+
+/* 左栏图标：空间官方图标 + 群聊/在线浅灰块（简约 iOS）。 */
+#stackspace-root.float-downloads #dl-panel .todo-head { display: none !important; }
+/* 小巧待办：正文保底宽，来源徽标/操作不把文字挤成竖排。 */
+#stackspace-root.float-notes #todo-panel .todo-item { flex-wrap: wrap; }
+#stackspace-root.float-notes #todo-panel .todo-txt {
+  flex: 1 1 150px; min-width: 130px; overflow-wrap: break-word; word-break: normal;
+}
+
+/* 切换无闪：真机舞台头以下底色与会话页一致（浅色白/深色 #212121），
+   新页显示前即使露出也不闪异色块。会话头不刷底色，
+   透出空间版极光渐变+玻璃，与预览一致。 */
+#stackspace-root.real-account-stage .stage { background: transparent; }
+#stackspace-root.real-account-stage .stage .chat-scroll,
+#stackspace-root.real-account-stage .stage .composer { background: #fff; }
+#stackspace-root.real-account-stage .app[data-theme="dark"] .stage .chat-scroll,
+#stackspace-root.real-account-stage .app[data-theme="dark"] .stage .composer { background: #212121; }
+
+/* 日志左栏面板（diagnostics.log 尾部只读）：简约 iOS 白底分组，
+   tracker 行浅蓝高亮；宽度走面板记忆（默认 420）。 */
+#stackspace-root .log-bar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 14px 10px; flex: 0 0 auto; flex-wrap: wrap;
+}
+#stackspace-root .log-chip {
+  border: none; cursor: pointer; padding: 5px 12px; min-height: 30px;
+  border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: rgba(120,120,128,.14); color: var(--text, #1d1d1f);
+}
+#stackspace-root .log-chip.on { background: var(--text, #1d1d1f); color: var(--surface, #fff); }
+#stackspace-root .log-list {
+  flex: 1 1 auto; min-height: 180px; max-height: 52vh; overflow-y: auto;
+  margin: 0 14px; padding: 8px 10px; border-radius: 12px;
+  background: rgba(120,120,128,.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px; line-height: 1.55; color: var(--text, #1d1d1f);
+}
+#stackspace-root .log-line { padding: 1px 6px; border-radius: 6px; word-break: break-all; white-space: pre-wrap; }
+#stackspace-root .log-line.log-tracker { background: rgba(0,122,255,.10); }
+#stackspace-root .log-empty { padding: 18px 6px; text-align: center; color: var(--text-muted, #aeaeb2); font-family: inherit; }
+#stackspace-root .log-path {
+  flex: 0 0 auto; padding: 8px 16px 12px; font-size: 11px;
+  color: var(--text-muted, #aeaeb2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#stackspace-root.float-mode #logs-panel {
+  position: relative; z-index: 1; inset: auto; top: auto; right: auto; bottom: auto; left: auto;
+  width: auto; height: auto; max-height: none; flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  border: none; border-radius: 0; box-shadow: none;
+  background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  opacity: 1 !important; transform: none !important; visibility: visible !important;
+  pointer-events: auto !important; animation: none !important;
+}
+#stackspace-root.float-mode #logs-panel .log-list { max-height: none; min-height: 0; }
+#stackspace-root.float-mode #logs-panel .todo-head { display: none !important; }
+#stackspace-root.float-mode #logs-panel .log-bar { padding-top: 6px; }
+
+/* 2026-12-29 space reuse: proxy auto inline, best row, port tag, todo/note sizes */
+#stackspace-root .pool-auto-inline{display:inline-flex;align-items:center;gap:8px;margin-left:10px}
+#stackspace-root .pool-auto-inline .pool-auto-title{font-size:13px;font-weight:600}
+#stackspace-root .node-row.best{background:rgba(52,199,89,.12)}
+#stackspace-root .tag.port{font-variant-numeric:tabular-nums}
+#stackspace-root #todo-panel .todo-txt{font-size:20px;font-weight:650;line-height:1.45}
+#stackspace-root #todo-panel .todo-edit-input{font-size:20px;font-weight:650}
+#stackspace-root #todo-panel #todo-input{font-size:20px;font-weight:650}
+#stackspace-root #todo-panel .todo-check{width:24px;height:24px;flex-basis:24px}
+#stackspace-root .note-title{font-size:16.8px}
+#stackspace-root .note-preview{font-size:15px}
+#stackspace-root .note-time{font-size:13.2px}
+#stackspace-root .note-editor .note-t{font-size:18px}
+#stackspace-root .note-editor textarea{font-size:16.8px}
+#stackspace-root .note-md{font-size:16.2px}
+#stackspace-root .note-md h1{font-size:20.4px}
+#stackspace-root .note-md h2{font-size:18px}
+#stackspace-root .note-md h3{font-size:16.8px}
+
+/* 代理池/通讯录滚轮性能（2026-12-30 深查）：整页大卡片不用
+   backdrop-filter，且改不透明实色——半透明卡片随滚动移动时要与
+   极光渐变背景逐帧混合重绘，WebView2 软件光栅下尤其卡；实色卡
+   滚动只做普通合成，观感仍是 iOS 分组卡。顶栏/左栏固定玻璃不动。 */
+#stackspace-root .page .card,
+#stackspace-root .page .stat-card {
+  background: #ffffff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 4px 16px rgba(30,41,82,.06);
+}
+#stackspace-root .app[data-theme="dark"] .page .card,
+#stackspace-root .app[data-theme="dark"] .page .stat-card {
+  background: #2c2c2e;
+}
+/* 不用 content-visibility:auto：行滚入视口时逐行布局/绘制 +
+   估高与实高不一致引发滚动锚定修正，WebView2 里反而顿挫；
+   行数不大，全量布局更稳。关滚动锚定防内容高变化时跳动。 */
+#stackspace-root .page .contact-row {
+  transition: none;
+}
+#stackspace-root .page-scroll {
+  overflow-anchor: none;
+}
+/* 极光背景独立合成层：四团大径向渐变光栅缓存住，不随内容滚动重绘。 */
+#stackspace-root .app::before {
+  transform: translateZ(0);
+}
+/* 浮动滚动条只用 transform 移动（位置写入走合成，不触发布局）。 */
+#stackspace-root .scroll-thumb {
+  top: 0; left: 0;
+  will-change: transform;
+}
+
+/* 首次进入加载层：WebView/代理初始化期间盖住舞台，简约 iOS 风。
+   加载中 adapterAfterRender 把 overlay 置 active 隐藏原生页，
+   switch_account 完成撤层并恢复原生页显示。 */
+#stackspace-root .stage-loading {
+  position: absolute; inset: 0; z-index: 5;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; background: var(--stage-bg, #fff);
+  animation: stage-loading-in .18s ease-out;
+}
+#stackspace-root .app[data-theme="dark"] .stage-loading { background: #212121; }
+@keyframes stage-loading-in { from { opacity: 0; } to { opacity: 1; } }
+#stackspace-root .stage-loading-name {
+  font-size: 15px; font-weight: 600; color: var(--text, #1c1c1e);
+}
+#stackspace-root .stage-loading-sub {
+  font-size: 12.5px; color: var(--text-sub, #8e8e93);
+}
+/* iOS 12 齿菊花转圈 */
+#stackspace-root .ios-spinner {
+  position: relative; width: 34px; height: 34px; margin-bottom: 4px;
+}
+#stackspace-root .ios-spinner i {
+  position: absolute; left: 50%; top: 50%;
+  width: 3px; height: 9px; margin: -13px 0 0 -1.5px;
+  border-radius: 2px; background: var(--text-sub, #8e8e93);
+  transform-origin: 50% 13px;
+  animation: ios-spinner-fade 1.1s linear infinite;
+}
+@keyframes ios-spinner-fade { 0% { opacity: 1; } 100% { opacity: .12; } }
+#stackspace-root .ios-spinner i:nth-child(1)  { transform: rotate(0deg);   animation-delay: -1.0083s; }
+#stackspace-root .ios-spinner i:nth-child(2)  { transform: rotate(30deg);  animation-delay: -0.9167s; }
+#stackspace-root .ios-spinner i:nth-child(3)  { transform: rotate(60deg);  animation-delay: -0.8250s; }
+#stackspace-root .ios-spinner i:nth-child(4)  { transform: rotate(90deg);  animation-delay: -0.7333s; }
+#stackspace-root .ios-spinner i:nth-child(5)  { transform: rotate(120deg); animation-delay: -0.6417s; }
+#stackspace-root .ios-spinner i:nth-child(6)  { transform: rotate(150deg); animation-delay: -0.5500s; }
+#stackspace-root .ios-spinner i:nth-child(7)  { transform: rotate(180deg); animation-delay: -0.4583s; }
+#stackspace-root .ios-spinner i:nth-child(8)  { transform: rotate(210deg); animation-delay: -0.3667s; }
+#stackspace-root .ios-spinner i:nth-child(9)  { transform: rotate(240deg); animation-delay: -0.2750s; }
+#stackspace-root .ios-spinner i:nth-child(10) { transform: rotate(270deg); animation-delay: -0.1833s; }
+#stackspace-root .ios-spinner i:nth-child(11) { transform: rotate(300deg); animation-delay: -0.0917s; }
+#stackspace-root .ios-spinner i:nth-child(12) { transform: rotate(330deg); animation-delay: 0s; }
