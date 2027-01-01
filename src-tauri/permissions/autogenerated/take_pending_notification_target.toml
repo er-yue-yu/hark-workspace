@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-take-pending-notification-target"
+description = "Enables the take_pending_notification_target command without any pre-configured scope."
+commands.allow = ["take_pending_notification_target"]
+
+[[permission]]
+identifier = "deny-take-pending-notification-target"
+description = "Denies the take_pending_notification_target command without any pre-configured scope."
+commands.deny = ["take_pending_notification_target"]

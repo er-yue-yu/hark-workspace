@@ -1,0 +1,17 @@
+.env
+.env.*
+*.keystore
+*.jks
+*.p12
+keystore.properties
+node_modules/
+dist/
+dist-portable/
+src-tauri/target/
+src-tauri/binaries/
+*.zip
+*.apk
+*.exe
+*.maam
+cookies*.txt
+*cookies*.txt

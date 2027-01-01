@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-diagnostic-log-tail"
+description = "Enables the read_diagnostic_log_tail command without any pre-configured scope."
+commands.allow = ["read_diagnostic_log_tail"]
+
+[[permission]]
+identifier = "deny-read-diagnostic-log-tail"
+description = "Denies the read_diagnostic_log_tail command without any pre-configured scope."
+commands.deny = ["read_diagnostic_log_tail"]

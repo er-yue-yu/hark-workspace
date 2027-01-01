@@ -1,0 +1,38 @@
+{
+  "identifier": "stack-floats-local-only",
+  "description": "Grant Stack download/drawer/command float windows only the commands their panels use",
+  "local": true,
+  "windows": [
+    "downloads-float",
+    "drawer-float",
+    "command-float",
+    "logs-float"
+  ],
+  "webviews": [
+    "downloads-float",
+    "drawer-float",
+    "command-float",
+    "logs-float"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-manager-state",
+    "allow-window-control",
+    "allow-reveal-downloaded-file",
+    "allow-switch-account",
+    "allow-select-group-chat",
+    "allow-rename-account",
+    "allow-update-group-chat",
+    "allow-update-group-knowledge",
+    "allow-pick-local-attachment-files",
+    "allow-send-group-message",
+    "allow-copy-account-cookie",
+    "allow-import-account-cookies",
+    "allow-clear-account-data",
+    "allow-fetch-openai-models",
+    "allow-save-proxy-pool",
+    "allow-read-diagnostic-log-tail",
+    "allow-reveal-diagnostic-log"
+  ]
+}

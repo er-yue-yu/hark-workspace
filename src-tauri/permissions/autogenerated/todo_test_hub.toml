@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-todo-test-hub"
+description = "Enables the todo_test_hub command without any pre-configured scope."
+commands.allow = ["todo_test_hub"]
+
+[[permission]]
+identifier = "deny-todo-test-hub"
+description = "Denies the todo_test_hub command without any pre-configured scope."
+commands.deny = ["todo_test_hub"]

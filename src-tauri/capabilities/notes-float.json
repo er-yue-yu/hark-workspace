@@ -1,0 +1,31 @@
+{
+  "identifier": "notes-float-local-only",
+  "description": "Grant todo/note commands strictly to the local notes float window",
+  "local": true,
+  "windows": [
+    "notes-float"
+  ],
+  "webviews": [
+    "notes-float"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-manager-state",
+    "allow-upsert-note",
+    "allow-delete-note",
+    "allow-export-note-markdown",
+    "allow-append-group-shared-context",
+    "allow-todo-sync-now",
+    "allow-todo-open-book",
+    "allow-note-open-book",
+    "allow-todo-add-item",
+    "allow-todo-update-item",
+    "allow-todo-delete-item",
+    "allow-todo-restore-item",
+    "allow-todo-purge-item",
+    "allow-todo-reorder",
+    "allow-todo-mark-read",
+    "allow-window-control"
+  ]
+}

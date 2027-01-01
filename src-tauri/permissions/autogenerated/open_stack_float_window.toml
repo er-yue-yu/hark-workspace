@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-stack-float-window"
+description = "Enables the open_stack_float_window command without any pre-configured scope."
+commands.allow = ["open_stack_float_window"]
+
+[[permission]]
+identifier = "deny-open-stack-float-window"
+description = "Denies the open_stack_float_window command without any pre-configured scope."
+commands.deny = ["open_stack_float_window"]

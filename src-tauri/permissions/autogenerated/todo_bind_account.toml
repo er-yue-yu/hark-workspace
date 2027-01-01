@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-todo-bind-account"
+description = "Enables the todo_bind_account command without any pre-configured scope."
+commands.allow = ["todo_bind_account"]
+
+[[permission]]
+identifier = "deny-todo-bind-account"
+description = "Denies the todo_bind_account command without any pre-configured scope."
+commands.deny = ["todo_bind_account"]
