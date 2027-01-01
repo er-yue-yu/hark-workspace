@@ -1,0 +1,1791 @@
+/* ============================================================================
+   Stack UI 覆盖层（stack.css）
+   ----------------------------------------------------------------------------
+   用法：在 main.ts 中排在 styles.css 之后 import：
+       import "./styles.css";
+       import "./stack.css";
+   本文件只做样式覆盖，不改布局结构、不改 DOM 类名契约。
+
+   依据的现有机制（styles.css 实测）：
+   - 深色：:root[data-theme="dark"]（main.ts 里 documentElement.dataset.theme），
+     没有 .dark 类、没有 prefers-color-scheme 切换；默认即浅色。
+   - 桌面壳：.desktop-shell.wx-desktop，变量 --wx-* 在壳上定义，
+     后段 Liquid Glass 又把 --wx-* 重映射到 --glass-surface / --lg-item-bg 等。
+   - 用户强调色：main.ts 以内联样式写 --primary / --primary-hover / --accent，
+     本层不覆盖 --primary（内联样式本来也赢），框架黑白灰靠 --stack-* 实现，
+     彩色只留给平台图标、状态、未读、在线等语义色。
+   - 性能/平台开关：:root[data-perf-mode="true"]、[data-platform="windows"]、
+     [data-reduce-motion="true"]，本层一并适配（关 blur / 关极光 / 关动画）。
+
+   Stack 新增类名（供主会话挂载，部分已在 main.ts 使用）：
+   - .stack-online-btn / .stack-online-icon / .stack-online-count  在线入口
+     （现有 DOM 是 .wx-rail-btn[data-chat-filter="online"]，本层两者都覆盖）
+   - .stack-online-row / .stack-close-btn                          在线行 + 大×
+   - .stack-generating                                             正在回复
+   - .stack-select                                                 自定义下拉
+   - .stack-context-menu (+ -item / -sep / .is-danger / .is-disabled) 右键菜单
+   - .stack-empty (+ -icon / -title / -text / -actions)            空状态
+   - .stack-group / .stack-group-title / .stack-group-footnote / .stack-row
+                                                                   iOS 分组列表
+   - .stack-enter  弹窗入场动画，只在挂载时加一次；切换 tab/内容时不要重加，
+                   避免整页闪烁（本层不做任何全局 fade）。
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. 设计令牌（默认浅色）
+   ---------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  /* 框架：黑白灰 */
+  --stack-text: #1d1d1f;
+  --stack-text-sub: #5c5c62;
+  --stack-text-muted: #8b8b91;
+  --stack-hairline: rgba(71, 85, 110, 0.13);
+  --stack-hairline-strong: rgba(60, 60, 67, 0.2);
+  --stack-fill: rgba(104, 116, 140, 0.13);
+  --stack-fill-hover: rgba(120, 120, 128, 0.16);
+  --stack-fill-active: rgba(120, 120, 128, 0.22);
+  --stack-selected: rgba(0, 0, 0, 0.07);
+
+  /* 玻璃面板 */
+  --stack-glass: rgba(255, 255, 255, 0.44);
+  --stack-glass-strong: rgba(252, 252, 254, 0.72);
+  --stack-glass-border: rgba(255, 255, 255, 0.45);
+  --stack-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 34px rgba(31, 38, 90, 0.1);
+  --stack-blur: 28px;
+  --stack-sat: 180%;
+  --stack-panel-solid: #f4f5f7; /* 角标描边等需要不透明色时用 */
+
+  /* iOS 分组列表 */
+  --stack-group-bg: #f2f2f7;
+  --stack-group-row: #ffffff;
+  --stack-group-row-hover: #f7f7fa;
+  --stack-group-title: #8a8a8e;
+  --stack-group-footnote: #8a8a8e;
+
+  /* 语义色（彩色只出现在这里） */
+  --stack-green: #34c759;
+  --stack-green-dark: #06ad56;
+  --stack-ios-green: #34c759;
+  --stack-red: #ff3b30;
+  --stack-orange: #ff9500;
+  --stack-blue: #007aff;
+
+  /* 极光光晕（克制：低 alpha、大半径） */
+  --stack-aurora-base: #e8ecf3;
+  --stack-aurora:
+    radial-gradient(720px 520px at 10% -12%, rgba(96, 165, 250, 0.36), transparent 62%),
+    radial-gradient(680px 520px at 90% -4%, rgba(192, 132, 252, 0.30), transparent 62%),
+    radial-gradient(780px 640px at 82% 110%, rgba(45, 212, 191, 0.28), transparent 64%),
+    radial-gradient(560px 460px at 4% 98%, rgba(251, 146, 60, 0.20), transparent 62%),
+    linear-gradient(160deg, #eef1f7, #e5eaf2 55%, #e9edf4);
+
+  --stack-radius-panel: 0px;
+  --stack-radius-row: 14px;
+  --stack-radius-card: 14px;
+  --stack-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --stack-scrollbar-thumb: rgba(120, 120, 128, 0.42);
+  --stack-scrollbar-thumb-hover: rgba(120, 120, 128, 0.62);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --stack-text: #f5f5f7;
+  --stack-text-sub: #a9a9b0;
+  --stack-text-muted: #7d7d84;
+  --stack-hairline: rgba(235, 235, 245, 0.12);
+  --stack-hairline-strong: rgba(235, 235, 245, 0.2);
+  --stack-fill: rgba(120, 120, 128, 0.2);
+  --stack-fill-hover: rgba(120, 120, 128, 0.28);
+  --stack-fill-active: rgba(120, 120, 128, 0.36);
+  --stack-selected: rgba(255, 255, 255, 0.12);
+
+  --stack-glass: rgba(30, 30, 36, 0.46);
+  --stack-glass-strong: rgba(30, 32, 42, 0.82);
+  --stack-glass-border: rgba(255, 255, 255, 0.1);
+  --stack-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 12px 38px rgba(0, 0, 0, 0.45);
+  --stack-panel-solid: #1c1e24;
+
+  --stack-group-bg: #000000;
+  --stack-group-row: #1c1c1e;
+  --stack-group-row-hover: #2c2c2e;
+  --stack-group-title: #98989f;
+  --stack-group-footnote: #98989f;
+
+  --stack-aurora-base: #101014;
+  --stack-aurora:
+    radial-gradient(720px 520px at 10% -12%, rgba(59, 90, 246, 0.40), transparent 62%),
+    radial-gradient(680px 520px at 90% -4%, rgba(124, 58, 237, 0.34), transparent 62%),
+    radial-gradient(780px 640px at 82% 110%, rgba(13, 148, 136, 0.30), transparent 64%),
+    radial-gradient(560px 460px at 4% 98%, rgba(190, 24, 93, 0.20), transparent 62%),
+    linear-gradient(160deg, #17171e, #101014 55%, #131318);
+
+  --stack-scrollbar-thumb: rgba(174, 174, 178, 0.36);
+  --stack-scrollbar-thumb-hover: rgba(174, 174, 178, 0.55);
+}
+
+/* Windows 上 styles.css 已关掉面板 blur，提高不透明度保证可读性 */
+:root[data-platform="windows"] {
+  --stack-glass: rgba(255, 255, 255, 0.44);
+  --stack-glass-strong: rgba(252, 252, 254, 0.72);
+}
+:root[data-platform="windows"][data-theme="dark"] {
+  --stack-glass: rgba(30, 30, 36, 0.46);
+  --stack-glass-strong: rgba(38, 38, 44, 0.72);
+}
+
+/* ----------------------------------------------------------------------------
+   2. 极光背景 + 变量重映射
+   ---------------------------------------------------------------------------- */
+html,
+body,
+#app {
+  background: var(--stack-aurora-base);
+}
+
+.desktop-shell.wx-desktop,
+.wx-mobile {
+  background: var(--stack-aurora);
+  color: var(--stack-text);
+}
+
+/* 把 --wx-* 收敛到 Stack 框架色；--wx-accent 保持语义绿，不跟随用户强调色 */
+.desktop-shell.wx-desktop,
+.wx-mobile {
+  --wx-rail-bg: var(--stack-glass);
+  --wx-rail-icon: var(--stack-text-sub);
+  --wx-rail-hover: var(--stack-fill);
+  --wx-rail-hover-text: var(--stack-text);
+  --wx-rail-active: var(--stack-text);
+  --wx-rail-divider: var(--stack-hairline);
+  --wx-list-bg: var(--stack-glass);
+  --wx-list-hover: var(--stack-fill);
+  --wx-list-active: var(--stack-selected);
+  --wx-stage-bg: var(--stack-glass);
+  --wx-header-bg: rgba(127, 127, 140, 0.05);
+  --wx-drawer-bg: var(--stack-group-bg);
+  --wx-composer-bg: rgba(127, 127, 140, 0.05);
+  --wx-card-bg: var(--stack-group-row);
+  --wx-input-bg: var(--stack-fill);
+  --wx-border: var(--stack-hairline);
+  --wx-accent: var(--stack-green);
+  --wx-accent-hover: var(--stack-green-dark);
+  --wx-text: var(--stack-text);
+  --wx-text-sub: var(--stack-text-sub);
+  --wx-text-muted: var(--stack-text-muted);
+}
+
+/* 现有 .lg-blobs 色块改走极光四色并压低存在感（静态渐变已承担主要光晕） */
+.lg-blob {
+  display: none;
+  opacity: 0;
+  filter: blur(46px) saturate(1.15);
+}
+:root[data-theme="dark"] .lg-blob {
+  opacity: 0.18;
+}
+.lg-blob-1 {
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.85) 0%, transparent 68%);
+}
+.lg-blob-2 {
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.8) 0%, transparent 68%);
+}
+.lg-blob-3 {
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.75) 0%, transparent 68%);
+}
+/* ----------------------------------------------------------------------------
+   3. 玻璃面板（左栏 / 会话列 / 舞台 / 顶栏 / 分屏）
+   ---------------------------------------------------------------------------- */.wx-desktop .wx-rail,.wx-desktop .wx-middle-col,.wx-desktop .wx-split-social-list-col,.wx-desktop .wx-stage,.wx-desktop .wx-split-social-pane,.wx-desktop .glass-topbar {
+  background: var(--stack-glass);
+  border: 1px solid var(--stack-glass-border);
+  border-radius: var(--stack-radius-panel);
+  box-shadow: var(--stack-glass-shadow);
+  backdrop-filter: blur(var(--stack-blur)) saturate(var(--stack-sat));
+  -webkit-backdrop-filter: blur(var(--stack-blur)) saturate(var(--stack-sat));
+}
+
+/* 面板内层不再叠第二层 blur，只给一层极淡的灰 */.wx-desktop .wx-stage-header,.wx-desktop .wx-search-bar,.wx-desktop .wx-chat-filter-bar,.wx-desktop .group-chat-header,.wx-desktop .cue-direct-header {
+  background: rgba(127, 127, 140, 0.045);
+  border-bottom: 0.5px solid var(--stack-hairline);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.wx-desktop .wx-search-bar {
+  border-radius: var(--stack-radius-panel) var(--stack-radius-panel) 0 0;
+}
+
+/* 搜索框：iOS 圆角灰底 */
+.wx-search-box {
+  height: 32px;
+  border-radius: 10px;
+  background: var(--stack-fill);
+  border: 0.5px solid transparent;
+  transition: background-color 0.15s var(--stack-ease), border-color 0.15s var(--stack-ease);
+}
+.wx-search-box:focus-within {
+  background: var(--stack-group-row);
+  border-color: var(--stack-hairline-strong);
+}
+.wx-search-input {
+  color: var(--stack-text);
+  font-size: 13px;
+}
+.wx-search-input::placeholder {
+  color: var(--stack-text-muted);
+}
+.wx-plus-btn {
+  width: 32px;
+  height: 32px;
+  flex-basis: 32px;
+  border-radius: 10px;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+}
+.wx-plus-btn:hover,
+.wx-plus-btn.active {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+}
+
+/* 筛选 pill：选中态黑白框架（深色反白），不用彩色 */
+.wx-chat-filter-pill {
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  font-weight: 550;
+}
+.wx-chat-filter-pill:hover {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+}
+.wx-chat-filter-pill.active {
+  background: var(--stack-text);
+  color: var(--stack-group-bg);
+}
+.wx-filter-dot.unread {
+  background: var(--stack-red);
+}
+.wx-filter-dot.alert {
+  background: var(--stack-orange);
+}
+
+/* 顶栏分段 / 命令 pill */
+.glass-seg-pill {
+  border: 0.5px solid var(--stack-hairline);
+  background: var(--stack-fill);
+}
+.glass-seg-btn {
+  color: var(--stack-text-sub);
+}
+.glass-seg-btn:hover {
+  color: var(--stack-text);
+}
+.glass-seg-btn.active,
+:root[data-theme="dark"] .glass-seg-btn.active {
+  background: var(--stack-group-row);
+  color: var(--stack-text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.glass-cmd-pill {
+  border: 0.5px solid var(--stack-hairline);
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  border-radius: 999px;
+}
+
+.glass-cmd-pill:hover {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+  border-color: var(--stack-hairline-strong);
+}
+
+.glass-topbar-title {
+  color: var(--stack-text);
+  letter-spacing: -0.01em;
+}
+
+/* ----------------------------------------------------------------------------
+   4. 左侧栏：平台图标列 + 在线入口
+   ---------------------------------------------------------------------------- */
+.wx-rail-btn,
+.wx-rail-util-btn,
+.rail-btn,
+.rail-util-btn {
+  border-radius: 14px;
+  color: var(--stack-text-sub);
+  transition: background-color 0.15s var(--stack-ease), color 0.15s var(--stack-ease),
+    transform 0.12s var(--stack-ease);
+}
+.wx-rail-btn:hover,
+.wx-rail-util-btn:hover,
+.rail-btn:hover,
+.rail-util-btn:hover {
+  background: var(--stack-fill);
+  color: var(--stack-text);
+}
+.wx-rail-btn:active,
+.wx-rail-util-btn:active {
+  transform: scale(0.96);
+}
+/* 选中：黑白框架的浅灰底 + 黑字（有 lens 滑动层时 styles.css 会把底色置透明，
+   由 lens 本体呈现，这里同时给 lens 换成 Stack 的白色玻璃） */
+.wx-rail-btn.active,
+.rail-btn.active {
+  background: var(--stack-selected);
+  color: var(--stack-text);
+}
+.stack-rail-label,.rail-label,.wx-rail-util-btn span {
+  color: inherit;
+  font-size: 10.5px;
+  font-weight: 550;
+  line-height: 1.15;
+}
+
+.wx-rail-btn.active .stack-rail-label {
+  font-weight: 650;
+}
+
+.lg-lens,
+.lg-lens-tail {
+  background: var(--stack-glass-strong);
+  border: 0.5px solid var(--stack-hairline);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  border-radius: 14px;
+}
+:root[data-theme="dark"] .lg-lens,
+:root[data-theme="dark"] .lg-lens-tail {
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.wx-rail-footer {
+  border-top: 0.5px solid var(--stack-hairline);
+}
+/* 平台图标 tile：保持彩色，只统一圆角与投影 */.lg-dock-app-tile {
+  border-radius: 10px;
+  box-shadow: 0 3px 9px rgba(15, 23, 42, 0.14);
+}
+
+.lg-dock-app-tile.ai-prov {
+  background: rgba(255, 255, 255, 0.85);
+  border: 0.5px solid var(--stack-hairline);
+}
+
+:root[data-theme="dark"] .lg-dock-app-tile.ai-prov {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+
+/* 未读红角标（rail） */
+.wx-badge-dot {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4.5px;
+  background: var(--stack-red);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  border: 1.5px solid var(--stack-panel-solid);
+  box-sizing: content-box;
+}
+.lg-dock-dot.unread {
+  background: var(--stack-red);
+}
+.lg-dock-dot.alert {
+  background: var(--stack-orange);
+}
+.lg-dock-dot.running {
+  background: var(--stack-green);
+  box-shadow: 0 0 7px rgba(7, 193, 96, 0.8);
+}
+/* 在线入口：绿闪电 tile + 绿色计数角标。
+   现有 DOM 是 .wx-rail-btn[data-chat-filter="online"] > .wx-rail-icon >
+   .stack-online-icon + .wx-badge-dot.stack-online-count；
+   .stack-online-btn 为预留别名，两者同效。 */.wx-rail-btn[data-chat-filter="online"] {
+  color: var(--stack-text-sub);
+}
+
+.wx-rail-btn[data-chat-filter="online"].active {
+  color: var(--stack-text);
+}
+
+.stack-online-icon {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #2ee06f 0%, var(--stack-green) 55%, var(--stack-green-dark) 100%);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: 0 3px 10px rgba(7, 193, 96, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.wx-rail-btn[data-chat-filter="online"].active .stack-online-icon {
+  box-shadow: 0 4px 14px rgba(7, 193, 96, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.stack-online-count {
+  background: var(--stack-green) !important;
+  color: #fff;
+  border-color: var(--stack-panel-solid);
+}
+
+/* ----------------------------------------------------------------------------
+   5. 会话行（iOS 风）：圆角、选中态、未读红角标、细分隔
+   ---------------------------------------------------------------------------- */
+.wx-list-scroll {
+  padding: 6px 0 12px;
+}
+.wx-chat-row,
+.wx-contact-row,
+.wx-desktop .wx-contact-row.account-row,
+.account-row {
+  margin: 1px 8px;
+  padding: 10px;
+  gap: 11px;
+  border: none;
+  border-radius: var(--stack-radius-row);
+  background: transparent;
+  box-shadow: none;
+  position: relative;
+  transition: background-color 0.14s var(--stack-ease);
+}
+/* 细分隔线：从头像右侧起，iOS 列表式；hover/选中时隐藏，避免压在圆角底上 */
+.wx-chat-row::after,
+.wx-contact-row::after {
+  content: "";
+  position: absolute;
+  left: 63px;
+  right: 12px;
+  bottom: -1px;
+  height: 0.5px;
+  background: var(--stack-hairline);
+  pointer-events: none;
+}
+.wx-chat-row:hover::after,
+.wx-chat-row.active::after,
+.wx-contact-row:hover::after,
+.wx-contact-row.active::after,
+.wx-chat-row:last-child::after,
+.wx-contact-row:last-child::after {
+  background: transparent;
+}
+.wx-chat-row:hover,
+.wx-contact-row:hover,
+.wx-desktop .wx-contact-row.account-row:hover,
+.account-row:hover {
+  background: var(--stack-fill);
+}
+.wx-chat-row.active,
+.wx-contact-row.active,
+.wx-desktop .wx-contact-row.account-row.active,
+.account-row.active {
+  background: var(--stack-selected);
+  box-shadow: inset 0 0 0 0.5px var(--stack-hairline);
+}
+.wx-chat-row.pinned {
+  background: rgba(7, 193, 96, 0.05);
+}
+.wx-chat-row.pinned.active {
+  background: var(--stack-selected);
+}
+.wx-chat-row.dragging,
+.account-row.dragging {
+  opacity: 0.55;
+}
+.wx-chat-row.drag-over-top,
+.wx-chat-row.drag-over-bottom {
+  box-shadow: inset 0 2px 0 var(--stack-green);
+}
+.wx-chat-row.drag-over-bottom {
+  box-shadow: inset 0 -2px 0 var(--stack-green);
+}
+/* 头像：iOS 圆角方形 */.wx-chat-avatar,.avatar {
+  border-radius: 12px;
+}
+
+.wx-chat-avatar {
+  width: 42px;
+  height: 42px;
+  flex-basis: 42px;
+}
+.wx-avatar-img {
+  border-radius: 12px;
+}
+.wx-micro-badge {
+  border-radius: 7px;
+  border-color: var(--stack-hairline);
+  background: var(--stack-group-row);
+}
+.wx-online-pip {
+  background: var(--stack-green);
+  border-color: var(--stack-panel-solid);
+}
+.wx-presence-dot.online {
+  background: var(--stack-green);
+}
+.wx-presence-dot.low {
+  background: var(--stack-orange);
+}
+.wx-presence-dot.limited {
+  background: var(--stack-red);
+}
+/* 行内文字 */.wx-chat-name,.account-alias {
+  color: var(--stack-text);
+  font-size: 13.5px;
+  font-weight: 560;
+  letter-spacing: -0.005em;
+}
+
+.wx-chat-row.active .wx-chat-name {
+  font-weight: 640;
+}
+
+.wx-chat-time {
+  color: var(--stack-text-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.wx-chat-preview,.account-sub {
+  color: var(--stack-text-sub);
+  font-size: 11.5px;
+}
+
+.wx-chat-preview.warn {
+  color: var(--stack-red);
+}
+
+.wx-brand-tag {
+  border-radius: 5px;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  font-weight: 550;
+}
+.wx-brand-tag.group,
+.wx-brand-tag.proto {
+  background: rgba(7, 193, 96, 0.13);
+  color: var(--stack-green-dark);
+}
+:root[data-theme="dark"] .wx-brand-tag.group,
+:root[data-theme="dark"] .wx-brand-tag.proto {
+  color: #4ade80;
+}
+.wx-brand-tag.web {
+  background: rgba(10, 132, 255, 0.11);
+  color: #0066d6;
+}
+:root[data-theme="dark"] .wx-brand-tag.web {
+  color: #64b5ff;
+}
+.wx-brand-tag.ext {
+  background: rgba(99, 102, 241, 0.13);
+  color: #5e5ce6;
+}
+
+/* 未读红角标（会话行） */
+.wx-unread-badge {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4.5px;
+  background: var(--stack-red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  border: 1.5px solid var(--stack-panel-solid);
+  box-sizing: content-box;
+}
+.count-badge {
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  border-radius: 999px;
+}
+
+/* 正在回复：绿色文字 + 呼吸小圆点。
+   用法：给预览/状态文字加 .stack-generating（可与 .wx-chat-preview 同挂）。 */
+.stack-generating {
+  color: var(--stack-green-dark) !important;
+  font-weight: 560;
+}
+:root[data-theme="dark"] .stack-generating {
+  color: #4ade80 !important;
+}
+.stack-generating::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--stack-green);
+  vertical-align: 1px;
+  animation: stack-pulse 1.2s ease-in-out infinite;
+}
+@keyframes stack-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+/* 在线行 + 大×关闭按钮（36px，手动关闭释放内存） */
+.stack-online-row .wx-chat-sub {
+  align-items: center;
+}
+.stack-close-btn {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.14s var(--stack-ease), color 0.14s var(--stack-ease),
+    transform 0.12s var(--stack-ease);
+}
+.stack-close-btn:hover {
+  background: rgba(255, 59, 48, 0.13);
+  color: var(--stack-red);
+}
+.stack-close-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 59, 48, 0.2);
+}
+.stack-close-btn:focus-visible {
+  outline: 2px solid var(--stack-red);
+  outline-offset: 2px;
+}
+
+/* 联系人分组头 / 工具 chip */
+.wx-group-head {
+  margin: 4px 8px 0;
+  padding: 8px 10px 5px;
+  border-radius: 10px;
+}
+.wx-group-head:hover {
+  background: var(--stack-fill);
+}
+.wx-group-count {
+  color: var(--stack-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.wx-tool-chip {
+  height: 28px;
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 999px;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  font-weight: 550;
+}
+.wx-tool-chip:hover {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+  border-color: var(--stack-hairline-strong);
+}
+
+/* ----------------------------------------------------------------------------
+   6. 舞台 / 通用按钮 / 输入区
+   ---------------------------------------------------------------------------- */
+.wx-stage-title,
+.group-chat-title {
+  color: var(--stack-text);
+  letter-spacing: -0.01em;
+}
+.wx-stage-mode-pill,
+.wx-stage-quota-pill,
+.wx-stage-route-pill {
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  font-weight: 550;
+}
+.wx-stage-mode-pill.webview {
+  background: rgba(7, 193, 96, 0.13);
+  color: var(--stack-green-dark);
+}
+.wx-hdr-btn,
+.wx-drawer-corner-btn,
+.icon-btn,
+.mini-btn {
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 10px;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  transition: background-color 0.14s var(--stack-ease), color 0.14s var(--stack-ease);
+}
+.wx-hdr-btn:hover,
+.wx-hdr-btn.active,
+.wx-drawer-corner-btn:hover,
+.wx-drawer-corner-btn.active,
+.icon-btn:hover,
+.mini-btn:hover {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+  border-color: var(--stack-hairline-strong);
+}
+.wx-win-btn {
+  border-radius: 8px;
+  color: var(--stack-text-sub);
+}
+.wx-win-btn:hover {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+}
+.wx-win-btn.close:hover {
+  background: var(--stack-red);
+  color: #fff;
+}
+
+.btn {
+  height: 34px;
+  padding: 0 15px;
+  border: 0.5px solid var(--stack-hairline-strong);
+  border-radius: 10px;
+  background: var(--stack-group-row);
+  color: var(--stack-text);
+  font-weight: 560;
+  transition: background-color 0.14s var(--stack-ease), transform 0.1s var(--stack-ease);
+}
+.btn:hover {
+  background: var(--stack-group-row-hover);
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.btn.primary {
+  background: var(--primary);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+}
+.btn.primary:hover {
+  background: var(--primary-hover);
+}
+.btn.danger {
+  background: var(--stack-red);
+  border-color: transparent;
+  color: #fff;
+}
+.btn.danger-outline {
+  color: var(--stack-red);
+  border-color: rgba(255, 59, 48, 0.45);
+  background: transparent;
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+.wx-pill-btn {
+  height: 30px;
+  padding: 0 14px;
+  border: 0.5px solid var(--stack-hairline-strong);
+  border-radius: 999px;
+  background: var(--stack-group-row);
+  color: var(--stack-text);
+  font-weight: 560;
+}
+.wx-pill-btn:hover {
+  background: var(--stack-group-row-hover);
+}
+.wx-pill-btn.primary {
+  background: var(--stack-text);
+  border-color: transparent;
+  color: var(--stack-group-bg);
+}
+.wx-pill-btn.primary:hover {
+  opacity: 0.88;
+}
+
+/* 输入区：悬浮玻璃胶囊 */
+.wx-desktop .group-input-row,
+.composer-input-box {
+  background: var(--stack-glass-strong);
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 22px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.07);
+  backdrop-filter: blur(18px) saturate(var(--stack-sat));
+  -webkit-backdrop-filter: blur(18px) saturate(var(--stack-sat));
+}
+.wx-desktop .group-send-btn,
+.group-send-btn.primary {
+  border-radius: 999px;
+  background: var(--stack-green);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+.wx-desktop .group-send-btn:hover:not(:disabled),
+.group-send-btn.primary:hover:not(:disabled) {
+  background: var(--stack-green-dark);
+}
+
+/* ----------------------------------------------------------------------------
+   7. 账号详情抽屉（iOS 联系人式：浅灰底 + 纯白分组卡）
+   ---------------------------------------------------------------------------- */
+.wx-detail-drawer {
+  background: var(--stack-group-bg);
+  border-left: 0.5px solid var(--stack-hairline);
+}
+.wx-drawer-header {
+  background: transparent;
+  border-bottom: 0.5px solid var(--stack-hairline);
+  color: var(--stack-text);
+}
+.wx-drawer-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+  font-size: 16px;
+}
+.wx-drawer-close:hover {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+}
+.wx-drawer-body {
+  padding: 16px 14px 20px;
+  gap: 18px;
+}
+.wx-drawer-card {
+  background: var(--stack-group-row);
+  border: none;
+  border-radius: var(--stack-radius-card);
+  padding: 14px;
+  gap: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.wx-drawer-name {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--stack-text);
+}
+.wx-drawer-title-row {
+  padding-bottom: 10px;
+}
+/* KV 行：iOS 列表细分隔，最后一行无线 */
+.wx-drawer-kv {
+  padding: 9px 0;
+  border-top: 0.5px solid var(--stack-hairline);
+  font-size: 12.5px;
+  color: var(--stack-text-sub);
+}
+.wx-drawer-kv strong {
+  color: var(--stack-text);
+  font-weight: 500;
+}
+.wx-drawer-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--stack-group-title);
+  margin: 0 4px -8px;
+}
+.wx-drawer-actions {
+  gap: 0;
+  background: var(--stack-group-row);
+  border-radius: var(--stack-radius-card);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.wx-drawer-btn {
+  border: none;
+  border-radius: 0;
+  background: var(--stack-group-row);
+  color: var(--stack-text);
+  padding: 11px 14px;
+  font-size: 13px;
+  position: relative;
+}
+
+.wx-drawer-btn + .wx-drawer-btn::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 0;
+  top: 0;
+  height: 0.5px;
+  background: var(--stack-hairline);
+}
+
+.wx-drawer-btn:hover {
+  background: var(--stack-group-row-hover);
+  border-color: transparent;
+}
+
+.wx-drawer-btn.danger {
+  color: var(--stack-red);
+}
+.wx-drawer-btn.danger:hover {
+  background: rgba(255, 59, 48, 0.07);
+}
+.wx-drawer-context-box {
+  background: var(--stack-group-row);
+  border: none;
+  border-radius: var(--stack-radius-card);
+  padding: 12px 14px;
+  color: var(--stack-text-sub);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.wx-drawer-grid-avatar {
+  border-radius: 14px;
+}
+.wx-drawer-grid-name {
+  color: var(--stack-text-sub);
+}
+
+/* ----------------------------------------------------------------------------
+   8. 弹窗 / 表单统一（浅灰底 + 纯白分组）
+   ---------------------------------------------------------------------------- */
+.wx-desktop > .inline-modal,
+.inline-modal {
+  background: rgba(20, 22, 30, 0.32);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+:root[data-theme="dark"] .wx-desktop > .inline-modal,
+:root[data-theme="dark"] .inline-modal {
+  background: rgba(0, 0, 0, 0.5);
+}
+.wx-desktop > .inline-modal .modal-card,
+.modal-card {
+  background: var(--stack-group-bg);
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 24px 64px rgba(10, 12, 30, 0.28);
+  color: var(--stack-text);
+}
+:root[data-theme="dark"] .wx-desktop > .inline-modal .modal-card,
+:root[data-theme="dark"] .modal-card {
+  background: #141416;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+.modal-title {
+  font-size: 16px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  color: var(--stack-text);
+}
+.modal-desc {
+  color: var(--stack-text-sub);
+  font-size: 12.5px;
+}
+.modal-hint {
+  color: var(--stack-group-footnote);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.modal-hint.error-hint {
+  color: var(--stack-red);
+}
+.modal-close-x {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+}
+.modal-close-x:hover {
+  background: var(--stack-fill-hover);
+  color: var(--stack-text);
+}
+.modal-footer {
+  border-top: 0.5px solid var(--stack-hairline);
+  padding-top: 12px;
+}
+
+/* 表单控件：纯白行面 */
+.modal-input,
+.modal-textarea {
+  background: var(--stack-group-row);
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 10px;
+  color: var(--stack-text);
+  font-size: 13px;
+}
+.modal-input {
+  height: 38px;
+  padding: 0 12px;
+}
+.modal-input::placeholder,
+.modal-textarea::placeholder {
+  color: var(--stack-text-muted);
+}
+.modal-input:focus,
+.modal-textarea:focus {
+  background: var(--stack-group-row);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  outline: none;
+}
+.modal-check-row {
+  color: var(--stack-text);
+}
+/* 自定义下拉：.stack-select 为预留类，现有 .setting-select / select.modal-input 同效 */.setting-select,select.modal-input,.modal-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 34px;
+  padding: 0 32px 0 12px;
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 10px;
+  background-color: var(--stack-group-row);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a8e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  color: var(--stack-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s var(--stack-ease), box-shadow 0.14s var(--stack-ease);
+}
+
+.setting-select:hover,select.modal-input:hover {
+  border-color: var(--stack-hairline-strong);
+}
+
+.setting-select:focus,select.modal-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.setting-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* iOS 开关：设置行里的 checkbox 近似成开关（纯 CSS，勾选逻辑不变） */.setting-row .setting-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 46px;
+  height: 28px;
+  flex: 0 0 46px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(120, 120, 128, 0.32);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.22s var(--stack-ease);
+}
+
+.setting-row .setting-checkbox::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  transition: transform 0.22s var(--stack-ease);
+}
+
+.setting-row .setting-checkbox:checked {
+  background: var(--stack-ios-green);
+}
+
+.setting-row .setting-checkbox:checked::after {
+  transform: translateX(18px);
+}
+
+.setting-row .setting-checkbox:focus-visible {
+  outline: 2px solid var(--stack-ios-green);
+  outline-offset: 2px;
+}
+
+.setting-row .setting-checkbox:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+
+/* 滑块：iOS 绿填充 + 白钮。填充比例 CSS 读不到 value，
+   JS 可写 style="--stack-range-pct: 60%" 精确对齐；不写时按 50% 近似。 */
+input[type="range"],
+.notify-volume-slider {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  --stack-range-pct: 50%;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--stack-ios-green) 0,
+    var(--stack-ios-green) var(--stack-range-pct),
+    rgba(120, 120, 128, 0.28) var(--stack-range-pct),
+    rgba(120, 120, 128, 0.28) 100%
+  );
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+}
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(120, 120, 128, 0.28);
+}
+input[type="range"]::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--stack-ios-green);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.24);
+}
+input[type="range"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ----------------------------------------------------------------------------
+   9. 设置页：iOS 分组列表
+   浅灰底 #f2f2f7、纯白行、细分隔、组外灰小标题、脚注灰字、独立滚动区
+   ---------------------------------------------------------------------------- */
+.wx-desktop > .inline-modal .settings-modal-card.is-two-col {
+  background: var(--stack-group-bg);
+  padding: 0;
+  overflow: hidden;
+}
+:root[data-theme="dark"] .wx-desktop > .inline-modal .settings-modal-card.is-two-col {
+  background: #000;
+}
+/* 左侧分类栏：玻璃灰，与右侧分组底分开 */
+.settings-nav-col {
+  background: rgba(127, 127, 140, 0.07);
+  border-right: 0.5px solid var(--stack-hairline);
+  padding: 20px 12px 14px;
+}
+.settings-nav-item {
+  border: none;
+  border-radius: 10px;
+  color: var(--stack-text-sub);
+  font-weight: 560;
+  padding: 8px 11px;
+}
+
+.settings-nav-item:hover:not(:disabled) {
+  background: var(--stack-fill);
+  color: var(--stack-text);
+}
+
+.settings-nav-item.active {
+  background: var(--stack-group-row);
+  color: var(--stack-text);
+  border-color: transparent;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+.settings-nav-dot {
+  background: transparent;
+}
+.settings-nav-item.active .settings-nav-dot {
+  background: var(--stack-green);
+}
+
+/* 右侧内容：分组底 + 独立滚动（min-height:0 保证只滚内容区，头尾固定） */
+.settings-content-col {
+  background: var(--stack-group-bg);
+  padding: 20px 22px 16px;
+  min-height: 0;
+}
+:root[data-theme="dark"] .settings-content-col {
+  background: #000;
+}
+.settings-content-head {
+  color: var(--stack-text);
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+.settings-content-footer {
+  border-top: 0.5px solid var(--stack-hairline);
+}
+.settings-tab-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+  /* 现有 DOM 行与行直接相邻，间距取 10px；用 .stack-group 包裹后组间靠
+     .stack-group + .stack-group 的 margin 拉开（见下） */
+  gap: 10px;
+  padding: 4px 2px 10px;
+  margin-right: 0;
+}
+/* 移动端设置 tab 条 */
+.settings-tabs {
+  background: var(--stack-fill);
+  border: none;
+  border-radius: 11px;
+  padding: 3px;
+}
+.settings-tab-btn {
+  border: none;
+  border-radius: 8px;
+  color: var(--stack-text-sub);
+}
+.settings-tab-btn.active,
+:root[data-theme="dark"] .settings-tab-btn.active {
+  background: var(--stack-group-row);
+  color: var(--stack-text);
+  border-color: transparent;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+/* 设置行 = 纯白行。现有 DOM 无分组容器，相邻行各自成卡；
+   若主会话后续用 .stack-group 包裹，相邻行会自动合并成一整组（见下）。 */
+.settings-tab-body .setting-row {
+  background: var(--stack-group-row);
+  border: none;
+  border-radius: var(--stack-radius-card);
+  padding: 11px 14px;
+  min-height: 46px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.settings-tab-body .setting-row:hover {
+  background: var(--stack-group-row-hover);
+}
+.setting-label {
+  color: var(--stack-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.setting-field {
+  gap: 8px;
+}
+.setting-field-head .modal-desc,
+.setting-field-head .modal-hint {
+  color: var(--stack-group-footnote);
+}
+/* 已有「盒子」类区块统一成纯白分组卡 */.appearance-section,.notify-sound-panel,.bridge-settings-card {
+  background: var(--stack-group-row);
+  border: none;
+  border-radius: var(--stack-radius-card);
+  padding: 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.appearance-section .setting-row,
+.notify-sound-panel .setting-row {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.appearance-title {
+  color: var(--stack-text);
+  font-weight: 600;
+}
+.appearance-sub {
+  color: var(--stack-group-footnote);
+}
+.appearance-seg {
+  background: var(--stack-fill);
+  border: none;
+  border-radius: 10px;
+}
+.appearance-seg-btn {
+  color: var(--stack-text-sub);
+  border: none;
+  border-radius: 8px;
+}
+.appearance-seg-btn.active {
+  background: var(--stack-group-row);
+  color: var(--stack-text);
+  border-color: transparent;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+.notify-sound-label {
+  color: var(--stack-text-sub);
+}
+.notify-preset-btn {
+  border: 0.5px solid var(--stack-hairline);
+  background: var(--stack-fill);
+  color: var(--stack-text-sub);
+}
+.notify-preset-btn.active {
+  background: rgba(7, 193, 96, 0.13);
+  border-color: transparent;
+  color: var(--stack-green-dark);
+  font-weight: 600;
+}
+
+/* 预留：真正的 iOS 分组结构（主会话后续包裹 DOM 时直接生效）
+   <div class="stack-group">
+     <div class="stack-group-title">通用</div>
+     <div class="stack-group-body">
+       <label class="stack-row">…</label>
+       <label class="stack-row">…</label>
+     </div>
+     <p class="stack-group-footnote">说明文字</p>
+   </div> */
+.stack-group {
+  display: flex;
+  flex-direction: column;
+}
+.stack-group + .stack-group {
+  margin-top: 14px;
+}
+
+/* ----------------------------------------------------------------------------
+   10. 右键菜单 / 弹出菜单（玻璃）
+   ---------------------------------------------------------------------------- */
+.stack-context-menu,
+.wx-plus-menu,
+.wx-quota-popover,
+.wx-target-popover {
+  background: var(--stack-glass-strong);
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 16px 44px rgba(10, 12, 30, 0.22);
+  backdrop-filter: blur(26px) saturate(var(--stack-sat));
+  -webkit-backdrop-filter: blur(26px) saturate(var(--stack-sat));
+  padding: 5px;
+  color: var(--stack-text);
+}
+:root[data-theme="dark"] .stack-context-menu,
+:root[data-theme="dark"] .wx-plus-menu,
+:root[data-theme="dark"] .wx-quota-popover,
+:root[data-theme="dark"] .wx-target-popover {
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+}
+.stack-context-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 196px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  user-select: none;
+}
+.wx-plus-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--stack-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wx-plus-item:hover {
+  background: var(--stack-fill-hover);
+}
+
+.wx-plus-divider {
+  height: 0.5px;
+  margin: 5px 10px;
+  background: var(--stack-hairline);
+}
+
+.wx-plus-icon {
+  color: var(--stack-text-sub);
+}
+
+/* Toast：玻璃胶囊 */
+.wx-top-toast,
+.download-toast {
+  background: var(--stack-glass-strong);
+  border: 0.5px solid var(--stack-hairline);
+  border-radius: 999px;
+  color: var(--stack-text);
+  box-shadow: 0 12px 34px rgba(10, 12, 30, 0.2);
+  backdrop-filter: blur(22px) saturate(var(--stack-sat));
+  -webkit-backdrop-filter: blur(22px) saturate(var(--stack-sat));
+}
+
+/* ----------------------------------------------------------------------------
+   11. 空状态（图标 + 文案 + 按钮）
+   ---------------------------------------------------------------------------- */
+.stack-empty,
+.wx-empty-col,
+.empty-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 44px 24px;
+  text-align: center;
+}
+.stack-empty-icon,
+.empty-icon-circle {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: var(--stack-fill);
+  color: var(--stack-text-muted);
+  font-size: 24px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+.stack-empty .stack-empty-icon {
+  background: rgba(7, 193, 96, 0.12);
+  color: var(--stack-green);
+}
+.wx-empty-text {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--stack-text-sub);
+  max-width: 260px;
+}
+
+.wx-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.right-placeholder {
+  background: transparent;
+}
+.stage-card {
+  color: var(--stack-text-sub);
+}
+
+/* ----------------------------------------------------------------------------
+   12. 滚动条：全局细化，4px 浮动，默认透明、悬停/滚动区域时显现
+   （WebKit 用 hover 近似「滚动时显示」；Firefox 用 scrollbar-color 同理。
+    styles.css 里 scrollbar-width:none 的横向条特异性更高，不受影响。）
+   ---------------------------------------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover {
+  scrollbar-color: var(--stack-scrollbar-thumb) transparent;
+}
+*::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--stack-scrollbar-thumb);
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--stack-scrollbar-thumb-hover);
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+/* 设置独立滚动区同规则（覆盖 styles.css 的 6px 常显） */
+.settings-tab-body::-webkit-scrollbar,
+.settings-nav-col::-webkit-scrollbar,
+.wx-list-scroll::-webkit-scrollbar,
+.wx-drawer-body::-webkit-scrollbar,
+.account-list::-webkit-scrollbar {
+  width: 4px;
+}
+.settings-tab-body::-webkit-scrollbar-thumb,
+.settings-nav-col::-webkit-scrollbar-thumb,
+.wx-list-scroll::-webkit-scrollbar-thumb,
+.wx-drawer-body::-webkit-scrollbar-thumb,
+.account-list::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+.settings-tab-body:hover::-webkit-scrollbar-thumb,
+.settings-nav-col:hover::-webkit-scrollbar-thumb,
+.wx-list-scroll:hover::-webkit-scrollbar-thumb,
+.wx-drawer-body:hover::-webkit-scrollbar-thumb,
+.account-list:hover::-webkit-scrollbar-thumb {
+  background: var(--stack-scrollbar-thumb);
+}
+
+/* ----------------------------------------------------------------------------
+   13. 入场动画：只播一次，切换内容不闪
+   .stack-enter 只在弹窗/菜单首次挂载时加；tab 切换、列表刷新不要重加。
+   现有 .inline-modal.animate-in 的整层 fade 改为只动卡片本身。
+   ---------------------------------------------------------------------------- */
+@keyframes stack-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.inline-modal.animate-in {
+  animation: none;
+}
+.inline-modal.animate-in .modal-card {
+  animation: stack-enter 0.22s var(--stack-ease) both;
+}
+/* 焦点可见（键盘导航） */.wx-rail-btn:focus-visible,.wx-chat-row:focus-visible,.wx-contact-row:focus-visible,.btn:focus-visible,.wx-pill-btn:focus-visible,.settings-nav-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+
+/* ----------------------------------------------------------------------------
+   14. 移动端（.wx-mobile）轻量适配：极光底 + 玻璃底栏 + iOS 行
+   ---------------------------------------------------------------------------- */
+.wx-mobile .mobile-bottom-nav {
+  background: var(--stack-glass-strong);
+  border-top: 0.5px solid var(--stack-hairline);
+  backdrop-filter: blur(22px) saturate(var(--stack-sat));
+  -webkit-backdrop-filter: blur(22px) saturate(var(--stack-sat));
+}
+.wx-mobile .mobile-nav-item {
+  color: var(--stack-text-muted);
+}
+.wx-mobile .mobile-nav-item.active {
+  color: var(--stack-text);
+}
+.wx-mobile .wx-mob-chat-row {
+  border-radius: var(--stack-radius-row);
+}
+.wx-mobile .wx-mob-chat-row.active {
+  background: var(--stack-selected);
+}
+.wx-mobile .me-section,
+.wx-mobile .me-profile-card {
+  background: var(--stack-group-row);
+  border-radius: var(--stack-radius-card);
+}
+
+/* ----------------------------------------------------------------------------
+   15. 性能 / 减动效适配
+   ---------------------------------------------------------------------------- */
+:root[data-perf-mode="true"] .desktop-shell.wx-desktop,
+:root[data-perf-mode="true"] .wx-mobile {
+  background: var(--stack-aurora-base);
+}
+:root[data-perf-mode="true"] .lg-blobs {
+  display: none;
+}
+:root[data-perf-mode="true"] .wx-desktop .wx-rail,
+:root[data-perf-mode="true"] .wx-desktop .wx-middle-col,
+:root[data-perf-mode="true"] .wx-desktop .wx-stage,
+:root[data-perf-mode="true"] .wx-desktop .glass-topbar,
+:root[data-perf-mode="true"] .stack-context-menu,
+:root[data-perf-mode="true"] .wx-plus-menu {
+  background: var(--stack-panel-solid);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none;
+}
+:root[data-perf-mode="true"] .inline-modal.animate-in .modal-card,:root[data-reduce-motion="true"] .inline-modal.animate-in .modal-card {
+  animation: none;
+}
+
+:root[data-reduce-motion="true"] .stack-generating::before {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+.inline-modal.animate-in .modal-card {
+    animation: none;
+  }
+
+  .stack-generating::before {
+    animation: none;
+  }
+  .lg-blob {
+    animation: none !important;
+  }
+}
+
+/* Stack: 聊天区无消息头像，发送者名字可点跳转 */
+.group-msg-name-btn{background:none;border:0;padding:0;font:inherit;cursor:pointer;color:inherit}
+.group-msg-name-btn:hover{text-decoration:underline}
+
+/* Stack: 左栏图标+小字不挤压 */
+.wx-desktop .wx-rail{width:76px;flex:0 0 76px}
+.wx-rail-btn,.wx-rail-util-btn{width:60px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px}
+.stack-rail-label {white-space:nowrap;font-size:10px}
+
+.stack-online-icon{font-size:18px;line-height:1}
+.wx-desktop .wx-rail{width:84px!important;flex:0 0 84px!important}
+.wx-rail-btn .stack-rail-label{max-width:64px;overflow:hidden;text-overflow:ellipsis}
+
+/* ============================================================================
+   原型对齐层（2026-12-27 截图对比后按 Space 最终生效值校准）
+   标准：极光四团 .36/.30/.28/.20；玻璃 顶栏.44/左栏.36/列表.30/卡.5；
+   栏78 列表268 顶栏54 聊天头56；行 padding11x12 头像42 r13；弹窗不透明分组
+   ============================================================================ */
+:root{
+  --stack-text:#1d1d1f; --stack-text-sub:#5c5c62; --stack-text-muted:#8b8b91;
+  --stack-aurora:
+    radial-gradient(720px 520px at 8% -6%, rgba(96,165,250,.36), transparent 63%),
+    radial-gradient(680px 520px at 96% -4%, rgba(192,132,252,.30), transparent 63%),
+    radial-gradient(780px 640px at 104% 106%, rgba(45,212,191,.28), transparent 64%),
+    radial-gradient(560px 460px at -4% 104%, rgba(251,146,60,.20), transparent 62%),
+    linear-gradient(160deg,#eef1f7 0%,#e5eaf2 55%,#e9edf4 100%);
+  --stack-glass:rgba(255,255,255,.36);
+  --stack-selected:rgba(255,255,255,.62);
+  --stack-fill:rgba(104,116,140,.13);
+  --stack-hairline:rgba(71,85,110,.13);
+}
+.desktop-shell.wx-desktop{font-size:13.5px}
+/* 面板分层透明度：不再整块同色 */
+.wx-desktop .glass-topbar{background:rgba(255,255,255,.44);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);border-bottom:1px solid rgba(255,255,255,.45)}
+.wx-desktop .wx-rail{background:rgba(255,255,255,.36);backdrop-filter:blur(24px) saturate(1.8);-webkit-backdrop-filter:blur(24px) saturate(1.8)}
+.wx-desktop .wx-middle-col{background:rgba(255,255,255,.30);backdrop-filter:blur(24px) saturate(1.7);-webkit-backdrop-filter:blur(24px) saturate(1.7)}
+.wx-desktop .wx-stage{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-color:rgba(255,255,255,.4);box-shadow:none}
+.wx-desktop .wx-stage-header{background:rgba(255,255,255,.44);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);min-height:56px;border-bottom:1px solid rgba(255,255,255,.45)}
+:root[data-theme="dark"] .wx-desktop .glass-topbar,:root[data-theme="dark"] .wx-desktop .wx-stage-header{background:rgba(28,30,38,.55)}
+:root[data-theme="dark"] .wx-desktop .wx-rail{background:rgba(28,30,38,.45)}
+:root[data-theme="dark"] .wx-desktop .wx-middle-col{background:rgba(28,30,38,.38)}
+/* 左栏 78 / 图标 36 r12 / 标签 10.5 */
+.wx-desktop .wx-rail{width:78px!important;flex:0 0 78px!important;padding:12px 7px 10px}
+.wx-rail-btn{width:62px;max-width:62px;min-height:0;padding:6px 2px 5px;border-radius:14px;gap:3px}
+.wx-rail-btn:hover{background:rgba(255,255,255,.42)}
+.wx-rail-btn.active{background:rgba(255,255,255,.62);box-shadow:0 4px 16px rgba(30,41,82,.10),inset 0 1px 0 rgba(255,255,255,.65)}
+:root[data-theme="dark"] .wx-rail-btn.active{background:rgba(255,255,255,.14)}
+.lg-dock-app-tile,.stack-online-icon{width:36px;height:36px;border-radius:12px;box-shadow:0 4px 14px rgba(30,41,82,.16)}
+.lg-dock-provider-logo{width:36px;height:36px;border-radius:12px;object-fit:cover}
+.stack-online-icon{background:linear-gradient(145deg,#34c759,#248a3d);font-size:17px}
+.stack-rail-label{font-size:10.5px;font-weight:500;color:var(--stack-text-sub)}
+.wx-rail-btn.active .stack-rail-label{font-weight:650;color:var(--stack-text)}
+.wx-badge-dot{min-width:17px;height:17px;font-size:10px;border:2px solid rgba(240,242,247,.9)}
+/* 顶栏 chip：选中黑底白字 */
+.lg-topbar-chip{padding:6px 14px;min-height:32px;border-radius:999px;font-size:13px;color:var(--stack-text-sub);background:transparent;border:0}
+.lg-topbar-chip:hover{background:rgba(255,255,255,.4)}
+.lg-topbar-chip.active{background:rgba(29,29,31,.92);color:#fff;font-weight:600}
+/* 会话行：padding11x12 gap10 r14 头像42；隐藏平台标签；预览 12.5 */
+.wx-list-scroll{padding:8px 8px 10px}
+.wx-chat-row{padding:11px 12px;gap:10px;border-radius:14px;margin-bottom:2px}
+.wx-chat-row:hover{background:rgba(255,255,255,.40)}
+.wx-chat-row.active{background:rgba(255,255,255,.62);box-shadow:0 4px 16px rgba(30,41,82,.10),inset 0 1px 0 rgba(255,255,255,.65)}
+:root[data-theme="dark"] .wx-chat-row.active{background:rgba(255,255,255,.13)}
+.wx-chat-row::after{display:none}
+.wx-chat-avatar{width:42px;height:42px;flex:0 0 42px;border-radius:13px;font-size:15px;font-weight:600;box-shadow:0 4px 14px rgba(30,41,82,.16)}
+.wx-chat-name{font-size:14px;font-weight:600}
+.wx-chat-time{font-size:11px;color:var(--stack-text-muted)}
+.wx-chat-preview{font-size:12.5px;color:var(--stack-text-sub)}
+.wx-brand-tag{display:none!important}
+.wx-micro-badge{display:none!important}
+.wx-presence-dot{width:11px;height:11px;border:2.5px solid #fff}
+.stack-generating{color:#248a3d!important;font-weight:550}
+.stack-close-btn{width:36px;height:36px;border-radius:50%;background:rgba(29,29,31,.07);color:var(--stack-text-sub);font-size:15px;border:0}
+.stack-close-btn:hover{background:rgba(255,59,48,.12);color:#ff3b30}
+.wx-search-box{height:34px;border-radius:10px;background:rgba(104,116,140,.13)}
+.wx-plus-btn{width:34px;height:34px;flex-basis:34px;border-radius:10px;background:rgba(29,29,31,.92);color:#fff}
+.wx-plus-btn:hover{background:#000;color:#fff;transform:scale(1.07)}
+/* 头像品牌色（按 provider id，自定义站点靠 micro 已隐藏故用行色兜底） */
+.wx-chat-row[data-provider-id="Muse"] .wx-chat-avatar{background:#d97757}
+.wx-chat-row[data-provider-id="chatgpt"] .wx-chat-avatar,.wx-chat-row[data-provider-id="gpt"] .wx-chat-avatar{background:#10a37f}
+.wx-chat-row[data-provider-id="gemini"] .wx-chat-avatar{background:linear-gradient(135deg,#4285f4,#9b72cb)}
+.wx-chat-row[data-provider-id="deepseek"] .wx-chat-avatar{background:#4d6bfe}
+.wx-chat-row[data-provider-id="doubao"] .wx-chat-avatar{background:#3370ff}
+/* 弹窗：不透明 iOS 分组，蓝 #2563eb */
+.modal-card{background:#f2f2f7;border-radius:20px;box-shadow:0 32px 84px rgba(15,23,42,.30)}
+:root[data-theme="dark"] .modal-card{background:#000}
+.settings-modal-card.is-two-col{width:min(980px,96vw)!important}
+.btn.primary,.wx-pill-btn.primary{background:#2563eb;color:#fff;border-color:#2563eb}
+/* 抽屉：304 浮动卡 */
+.wx-detail-drawer{width:304px;background:#f2f2f7;border-radius:22px;box-shadow:0 24px 60px rgba(15,23,42,.22),0 4px 16px rgba(15,23,42,.10)}
+:root[data-theme="dark"] .wx-detail-drawer{background:#1c1c1e}
+/* 额度只留 3px 条，无百分比文字（原型） */
+.wx-quota-text-wide,.wx-quota-text-narrow,.wx-quota-reset{display:none!important}
+.wx-quota-bar{height:3px!important;border-radius:99px}
+.wx-rail-icon{position:relative;display:flex;align-items:center;justify-content:center}
+.lg-dock-app-tile{display:flex;align-items:center;justify-content:center;overflow:hidden}
+.wx-rail-nav{gap:2px}
+.wx-rail-btn{height:auto;overflow:visible}
+.wx-rail-icon{height:36px;flex:0 0 36px;overflow:visible}
+.stack-rail-label{margin-top:3px;line-height:1.2}
+.wx-stage-mode-pill{display:none!important}
+.wx-quota-strip {width:100%}
+
+.wx-chat-body{min-width:0;flex:1}
+.wx-rail-btn{height:56px!important;flex:0 0 auto}
+.stack-rail-label{display:block!important;visibility:visible!important;opacity:1!important}
+.wx-chat-row[data-provider-id="Muse"] .wx-chat-avatar{background:#d97757}
+/* 抽屉浮动卡 + iOS 联系人头 */
+.wx-detail-drawer{position:fixed;top:66px;right:12px;width:304px;height:auto;max-height:calc(100vh - 78px);overflow-y:auto;z-index:60}
+.stack-drawer-head{display:flex;flex-direction:column;align-items:center;padding:10px 16px 4px}
+.stack-drawer-avatar{width:72px;height:72px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:600;color:#fff;background:#8e8e93;box-shadow:0 6px 18px rgba(15,23,42,.16)}
+.stack-drawer-avatar[data-provider-id="Muse"]{background:#d97757}
+.stack-drawer-avatar[data-provider-id="chatgpt"]{background:#10a37f}
+.stack-drawer-avatar[data-provider-id="gemini"]{background:linear-gradient(135deg,#4285f4,#9b72cb)}
+.stack-drawer-avatar[data-provider-id="deepseek"]{background:#4d6bfe}
+.stack-drawer-avatar[data-provider-id="doubao"]{background:#3370ff}
+.stack-drawer-name{font-size:19px;font-weight:700;margin-top:11px;color:var(--stack-text)}
+.stack-status-capsule{margin-top:10px;display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(52,199,89,.13);color:#248a3d}
+.stack-status-capsule i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.stack-status-capsule.is-limited{background:rgba(255,149,0,.14);color:#b25e09}
+.stack-status-capsule.is-offline{background:rgba(255,59,48,.10);color:#d70015}
+.stack-quota-card{padding:13px 14px 14px}
+.stack-quota-top{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--stack-text-sub)}
+.stack-quota-top strong{font-size:18px;color:var(--stack-text)}
+.stack-quota-top strong.is-mid{color:#b25e09}.stack-quota-top strong.is-low{color:#d70015}
+.stack-quota-track{height:7px;border-radius:99px;background:rgba(118,118,128,.12);margin-top:9px;overflow:hidden}
+.stack-quota-track i{display:block;height:100%;border-radius:99px;background:#34c759}
+.stack-quota-track i.is-mid{background:#ff9500}.stack-quota-track i.is-low{background:#ff3b30}
+.wx-drawer-card{background:#fff;border-radius:14px}
+:root[data-theme="dark"] .wx-drawer-card{background:#1c1c1e}
+.wx-drawer-kv{min-height:44px;padding:11px 14px;font-size:13.5px}
+.wx-drawer-actions{background:#fff;border-radius:14px;overflow:hidden}
+:root[data-theme="dark"] .wx-drawer-actions{background:#1c1c1e}
+.wx-drawer-btn{min-height:46px;padding:12px 14px;font-size:14.5px;text-align:left;background:transparent}
+.wx-chat-row[data-provider-id="muse"] .wx-chat-avatar{background:#d97757}
+.stack-drawer-avatar[data-provider-id="muse"]{background:#d97757}
